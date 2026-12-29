@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="pt-PT" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1120" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Diário de Obras Imhotep v2.6 — PWA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#070b12',
+            panel: '#0e1624',
+            card: '#152033',
+            accent: '#f59e0b'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Scrollbar discreta para navegação horizontal e tabelas */
+    .custom-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: #0b1220; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #475569; }
+    canvas { display: block; max-width: 100%; }
+  </style>
+</head>
+<body class="bg-obsidian text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- ECRÃ DE BLOQUEIO / COFRE -->
+  <div id="lockScreen" class="fixed inset-0 z-50 bg-obsidian/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-panel border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-extrabold text-white tracking-tight">Diário de Obras Imhotep</h1>
+          <p class="text-xs text-slate-400">Cofre local protegido por PIN • <span class="text-amber-300 font-semibold">v2.6</span></p>
+        </div>
+      </div>
+
+      <form id="unlockForm" class="space-y-4">
+        <div>
+          <label for="pinInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">PIN / Palavra-passe</label>
+          <input
+            id="pinInput"
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            placeholder="Introduz o teu PIN"
+            class="w-full rounded-2xl bg-card border border-slate-700 px-4 py-3 text-base text-white focus:outline-none focus:border-amber-500"
+          />
+          <p id="lockError" class="hidden text-xs text-rose-400 mt-1.5">PIN incorreto. Tenta novamente ou usa o modo protótipo.</p>
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer">
+          Desbloquear Cofre
+        </button>
+      </form>
+
+      <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-400">Modo protótipo ativo para testes rápidos</span>
+        <button id="skipLockBtn" type="button" class="px-3.5 py-2 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 transition cursor-pointer">
+          Ignorar bloqueio (teste)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APLICAÇÃO PRINCIPAL -->
+  <div id="appShell" class="min-h-screen flex flex-col">
+    <!-- CABEÇALHO -->
+    <header class="sticky top-0 z-30 bg-panel/95 backdrop-blur border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+        <!-- Emblema compacto Diário Imhotep -->
+        <div class="inline-flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl bg-card/80 border border-amber-500/40 shadow-sm min-w-0 shrink">
+          <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0 font-black text-xs">
+            IM
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm sm:text-base font-extrabold text-white whitespace-nowrap leading-none flex items-center gap-1.5">Diário Imhotep <span class="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300">v2.6</span></div>
+            <div class="hidden sm:flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+              <span id="dirtyBadge" class="inline-flex items-center gap-1 text-emerald-400">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Sincronizado
+              </span>
+              <span>•</span>
+              <span id="lastBackupBadge" class="truncate">Backup: --</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Botões de ícones SVG (40x40px+) -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            id="quickCloneBtn"
+            type="button"
+            aria-label="Repetir último registo"
+            title="Repetir último registo"
+            class="w-10 h-10 rounded-xl bg-card/80 hover:bg-slate-800 border border-slate-600/60 text-slate-200 flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+            </svg>
+          </button>
+
+          <button
+            id="headerBackupBtn"
+            type="button"
+            aria-label="Backup cifrado .enc"
+            title="Backup cifrado .enc"
+            class="w-10 h-10 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 13v8m0-8l-3 3m3-3l3 3" />
+            </svg>
+          </button>
+
+          <button
+            id="lockNowBtn"
+            type="button"
+            aria-label="Bloquear app"
+            title="Bloquear app"
+            class="w-10 h-10 rounded-xl bg-card/80 hover:bg-slate-800 border border-slate-600/60 text-slate-200 flex items-center justify-center transition cursor-pointer shrink-0"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- BANNER DE REGISTO PENDENTE -->
+      <div id="dailyReminderBanner" class="hidden max-w-7xl mx-auto px-3 sm:px-6 pb-2.5">
+        <div class="bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-card border border-amber-500/50 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div id="dailyReminderTitle" class="text-sm font-bold text-amber-200">Ainda não registaste o dia de hoje.</div>
+            <div id="dailyReminderSubtitle" class="text-xs text-slate-300">Lembrete diário às 18:30 • Wizard de 4 passos.</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="bannerOpenWizardBtn" type="button" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">
+              Preencher agora
+            </button>
+            <button id="bannerDismissBtn" type="button" class="px-3 py-2 rounded-xl bg-obsidian/70 hover:bg-slate-800 border border-slate-700 text-slate-300 font-semibold text-xs cursor-pointer">
+              Dispensar hoje
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- NAVEGAÇÃO POR SEPARADORES -->
+      <nav class="max-w-7xl mx-auto px-3 sm:px-6 pb-2 flex gap-1.5 overflow-x-auto custom-scroll" aria-label="Navegação principal">
+        <button data-tab="wizard" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer">
+          Wizard 4 Passos
+        </button>
+        <button data-tab="obras" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer">
+          Obras
+        </button>
+        <button data-tab="analytics" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer">
+          Análise &amp; Rentabilidade
+        </button>
+        <button data-tab="pending" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5">
+          Pendentes &amp; Telegram
+          <span id="pendingBadge" class="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300">0</span>
+        </button>
+        <button data-tab="vault" type="button" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer">
+          Cofre &amp; Backup
+        </button>
+      </nav>
+    </header>
+
+    <!-- CONTEÚDO -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6">
+
+      <!-- TAB 1: WIZARD 4 PASSOS -->
+      <section id="tab-wizard" class="tab-panel space-y-5">
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg sm:text-xl font-extrabold text-white">Registo Diário Rápido (&lt; 45s)</h2>
+              <p class="text-xs text-slate-400">Passo a passo sem esquecer campos importantes.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="wizardDate" type="date" class="rounded-xl bg-card border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500" />
+              <button id="wizardCloneBtn" type="button" class="px-3 py-2 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 cursor-pointer">
+                Repetir último
+              </button>
+            </div>
+          </div>
+
+          <!-- Indicador de passos -->
+          <div class="grid grid-cols-4 gap-2">
+            <button data-step-btn="1" type="button" class="step-pill py-2.5 px-2 rounded-2xl text-xs font-bold border transition cursor-pointer">1. Obra</button>
+            <button data-step-btn="2" type="button" class="step-pill py-2.5 px-2 rounded-2xl text-xs font-bold border transition cursor-pointer">2. Horas &amp; Equipa</button>
+            <button data-step-btn="3" type="button" class="step-pill py-2.5 px-2 rounded-2xl text-xs font-bold border transition cursor-pointer">3. Viatura &amp; Tarefa</button>
+            <button data-step-btn="4" type="button" class="step-pill py-2.5 px-2 rounded-2xl text-xs font-bold border transition cursor-pointer">4. Materiais &amp; Notas</button>
+          </div>
+
+          <!-- Passo 1 -->
+          <div id="wizardStep1" class="wizard-step space-y-4">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="wizardObraSearch" type="text" placeholder="Pesquisar obra ou alias (ex.: Vale, Coimbra, Ana)..." class="flex-1 rounded-2xl bg-card border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500" />
+              <button id="wizardQuickNewObraBtn" type="button" class="px-4 py-3 rounded-2xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">
+                + Nova Obra
+              </button>
+            </div>
+            <div id="wizardObraCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          </div>
+
+          <!-- Passo 2 -->
+          <div id="wizardStep2" class="wizard-step hidden space-y-5">
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Horas trabalhadas</label>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-hours-preset="4" class="hours-preset px-4 py-2.5 rounded-xl bg-card border border-slate-700 text-sm font-bold cursor-pointer">4h</button>
+                <button type="button" data-hours-preset="6" class="hours-preset px-4 py-2.5 rounded-xl bg-card border border-slate-700 text-sm font-bold cursor-pointer">6h</button>
+                <button type="button" data-hours-preset="8" class="hours-preset px-4 py-2.5 rounded-xl bg-card border border-slate-700 text-sm font-bold cursor-pointer">8h</button>
+                <button type="button" data-hours-preset="9" class="hours-preset px-4 py-2.5 rounded-xl bg-card border border-slate-700 text-sm font-bold cursor-pointer">9h</button>
+                <input id="wizardHours" type="number" step="0.5" min="0.5" max="24" value="8" class="w-28 rounded-xl bg-card border border-slate-700 px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-amber-500" />
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-400">Equipa presente</label>
+              <div id="wizardTeamChips" class="flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+
+          <!-- Passo 3 -->
+          <div id="wizardStep3" class="wizard-step hidden space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="wizardVehicle" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Viatura</label>
+                <select id="wizardVehicle" class="w-full rounded-2xl bg-card border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500">
+                  <option value="Renault Trafic">Renault Trafic</option>
+                  <option value="Mercedes Vito">Mercedes Vito</option>
+                  <option value="Nenhuma">Nenhuma</option>
+                </select>
+              </div>
+              <div>
+                <label for="wizardCategory" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Especialidade / Tarefa</label>
+                <select id="wizardCategory" class="w-full rounded-2xl bg-card border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500">
+                  <option value="Pladur / Barramento">Pladur / Barramento</option>
+                  <option value="Isolamentos térmicos">Isolamentos térmicos</option>
+                  <option value="Eletricidade / Canalização">Eletricidade / Canalização</option>
+                  <option value="Pintura">Pintura</option>
+                  <option value="Limpeza">Limpeza</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="wizardNotes" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Resumo do trabalho</label>
+              <input id="wizardNotes" type="text" placeholder="Ex.: Tetos falsos em pladur, barramento de juntas..." class="w-full rounded-2xl bg-card border border-slate-700 px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-500" />
+            </div>
+          </div>
+
+          <!-- Passo 4 -->
+          <div id="wizardStep4" class="wizard-step hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="bg-card border border-slate-700/80 rounded-2xl p-4 space-y-2.5">
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span class="text-sm font-bold text-white">Falta material / A levar?</span>
+                  <input id="wizardHasMaterial" type="checkbox" class="w-5 h-5 accent-amber-500 cursor-pointer" />
+                </label>
+                <div id="wizardMaterialBox" class="hidden space-y-2 pt-1">
+                  <input id="wizardMaterialText" type="text" placeholder="Ex.: 2 sacos massa, lã mineral..." class="w-full rounded-xl bg-obsidian border border-slate-700 px-3 py-2 text-sm text-white" />
+                </div>
+              </div>
+
+              <div class="bg-card border border-slate-700/80 rounded-2xl p-4 space-y-2.5">
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span class="text-sm font-bold text-white">Houve imprevisto / extra?</span>
+                  <input id="wizardHasIncident" type="checkbox" class="w-5 h-5 accent-amber-500 cursor-pointer" />
+                </label>
+                <div id="wizardIncidentBox" class="hidden space-y-2 pt-1">
+                  <input id="wizardIncidentText" type="text" placeholder="Ex.: Atraso na entrega, chuva..." class="w-full rounded-xl bg-obsidian border border-slate-700 px-3 py-2 text-sm text-white" />
+                  <input id="wizardExtraCost" type="number" step="1" min="0" placeholder="Custo extra (€ opcional)" class="w-full rounded-xl bg-obsidian border border-slate-700 px-3 py-2 text-sm text-white" />
+                </div>
+              </div>
+            </div>
+
+            <div id="wizardSummary" class="bg-obsidian/70 border border-slate-800 rounded-2xl p-4 text-xs text-slate-300 space-y-1"></div>
+          </div>
+
+          <!-- Botões de navegação do Wizard -->
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+            <button id="wizardPrevBtn" type="button" class="px-4 py-2.5 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs sm:text-sm font-bold text-slate-200 cursor-pointer">
+              Anterior
+            </button>
+            <div class="flex items-center gap-2">
+              <button id="wizardNextBtn" type="button" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-extrabold cursor-pointer">
+                Seguinte
+              </button>
+              <button id="wizardSaveBtn" type="button" class="hidden px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold cursor-pointer">
+                Guardar Registo
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Últimos registos rápidos -->
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Últimos Registos</h3>
+            <span id="entriesCountLabel" class="text-xs text-slate-400">0 registos</span>
+          </div>
+          <div id="recentEntriesList" class="divide-y divide-slate-800"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: OBRAS & FUSÃO -->
+      <section id="tab-obras" class="tab-panel hidden space-y-5">
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-white">Gestão de Obras</h2>
+              <p class="text-xs text-slate-400">Edita o nome, aliases, orçamento, despesas ou elimina uma obra.</p>
+            </div>
+            <button id="obrasTabNewBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer shrink-0">
+              + Nova Obra
+            </button>
+          </div>
+
+          <div id="obrasGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ANÁLISE & RENTABILIDADE -->
+      <section id="tab-analytics" class="tab-panel hidden space-y-5">
+        <!-- KPIs -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-panel border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">Horas Totais</div>
+            <div id="kpiHours" class="text-2xl font-extrabold text-white mt-1">0h</div>
+          </div>
+          <div class="bg-panel border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">Dias Únicos Trabalhados</div>
+            <div id="kpiDays" class="text-2xl font-extrabold text-amber-300 mt-1">0</div>
+          </div>
+          <div class="bg-panel border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">Receita / Orçamentos</div>
+            <div id="kpiBudget" class="text-2xl font-extrabold text-emerald-300 mt-1">0 €</div>
+          </div>
+          <div class="bg-panel border border-slate-800 rounded-2xl p-4">
+            <div class="text-xs text-slate-400">Média Global / Dia</div>
+            <div id="kpiPerDay" class="text-2xl font-extrabold text-white mt-1">N/D</div>
+          </div>
+        </div>
+
+        <!-- Gráficos nativos -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-white">Horas por Obra</h3>
+              <span class="text-xs text-slate-400">Normalizado</span>
+            </div>
+            <canvas id="hoursByObraChart" height="220"></canvas>
+          </div>
+
+          <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-white">Receita Estimada por Dia (€/dia)</h3>
+              <span class="text-xs text-slate-400">Obras com orçamento</span>
+            </div>
+            <canvas id="revenuePerDayChart" height="220"></canvas>
+          </div>
+        </div>
+
+        <!-- Tabela de Rentabilidade & Dias Trabalhados -->
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-white">Dias Trabalhados &amp; Rentabilidade por Obra</h3>
+              <p class="text-xs text-slate-400">Clica nos cabeçalhos para ordenar. Margem líquida mostra N/D quando não aplicável.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="analyticsFilterObra" class="rounded-xl bg-card border border-slate-700 px-3 py-2 text-xs text-white">
+                <option value="all">Todas as obras</option>
+              </select>
+              <button id="exportCsvBtn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer">
+                Exportar CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="name">Obra</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="uniqueDays">Dias Únicos</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="equivDays">Dias Equiv. (8h)</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="hours">Horas</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="budget">Orçamento</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="perDay">€/Dia</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="perHour">€/Hora</th>
+                  <th class="py-2.5 px-3 cursor-pointer" data-sort="margin">Margem Líq.</th>
+                  <th class="py-2.5 px-3">Ação</th>
+                </tr>
+              </thead>
+              <tbody id="analyticsTableBody" class="divide-y divide-slate-800/80"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PENDENTES & TELEGRAM -->
+      <section id="tab-pending" class="tab-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+          <h2 class="text-base font-extrabold text-white">Materiais Pendentes / A Levar</h2>
+          <div class="flex gap-2">
+            <input id="newMaterialInput" type="text" placeholder="Ex.: Placas de gesso cartonado..." class="flex-1 rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+            <select id="newMaterialObra" class="rounded-xl bg-card border border-slate-700 px-3 py-2.5 text-xs text-white"></select>
+            <button id="addMaterialBtn" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">
+              Adicionar
+            </button>
+          </div>
+          <div id="materialsList" class="space-y-2"></div>
+        </div>
+
+        <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+          <h2 class="text-base font-extrabold text-white">Rascunhos Telegram (Simulação)</h2>
+          <div class="flex gap-2">
+            <input id="newDraftInput" type="text" placeholder="Ex.: Coimbra, 8h, Renault, barramento sala" class="flex-1 rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+            <button id="addDraftBtn" type="button" class="px-4 py-2.5 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-bold text-amber-300 cursor-pointer">
+              Simular Voz
+            </button>
+          </div>
+          <div id="draftsList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: COFRE, BACKUP & LEMBRETES -->
+      <section id="tab-vault" class="tab-panel hidden space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Lembretes & Notificações -->
+          <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-extrabold text-white">Lembrete Diário &amp; Notificações</h2>
+                <p id="reminderStatusText" class="text-xs text-slate-400">Estado: ativo às 18:30</p>
+              </div>
+              <input id="reminderEnabledToggle" type="checkbox" checked class="w-5 h-5 accent-amber-500 cursor-pointer" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label for="reminderTimeInput" class="block text-xs font-semibold text-slate-400 mb-1">Hora diária</label>
+                <input id="reminderTimeInput" type="time" value="18:30" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+              </div>
+              <div class="flex gap-2">
+                <button id="requestNotifPermBtn" type="button" class="flex-1 px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer">
+                  Pedir permissão
+                </button>
+                <button id="testNotifBtn" type="button" class="px-3 py-2.5 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-bold text-white cursor-pointer">
+                  Testar
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-800">
+              <div class="flex items-center gap-2">
+                <span class="text-slate-400">Permissão:</span>
+                <span id="notifPermBadge" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">default</span>
+              </div>
+              <span id="reminderLastSentText" class="text-slate-500">Último envio: nunca</span>
+            </div>
+          </div>
+
+          <!-- Cofre Cifrado (.enc) Manual & Local -->
+          <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Cofre Cifrado (.enc) • Backup Manual</h2>
+              <p class="text-xs text-slate-400">PBKDF2 + AES-GCM local. Descarrega o ficheiro .enc para guardar onde preferires (ex.: Google Drive) e importa quando precisares.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input id="vaultPassInput" type="password" placeholder="Palavra-passe de cifra (opcional: usa o PIN)" class="rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+              <button id="vaultExportBtn" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs cursor-pointer">
+                Guardar Backup Local (.enc)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button id="downloadEncBtn" type="button" class="px-4 py-2.5 rounded-xl bg-card hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">
+                Guardar / Escolher Pasta (.enc)
+              </button>
+              <button id="shareEncBtn" type="button" class="px-4 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-xs font-bold text-sky-300 cursor-pointer">
+                Partilhar / Guardar na Drive
+              </button>
+              <label class="sm:col-span-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 text-center cursor-pointer flex items-center justify-center">
+                Importar ficheiro .enc
+                <input id="importEncInput" type="file" accept=".enc,.json" class="hidden" />
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between bg-card border border-slate-700/80 rounded-2xl p-3">
+              <span class="text-xs font-semibold text-slate-200">Lembrete de backup diário (20:00)</span>
+              <input id="autoBackupToggle" type="checkbox" checked class="w-5 h-5 accent-emerald-500 cursor-pointer" />
+            </div>
+
+            <div id="backupsList" class="space-y-2 max-h-48 overflow-y-auto custom-scroll"></div>
+          </div>
+
+          <!-- Alterar PIN de Entrada -->
+          <div class="bg-panel border border-slate-800 rounded-3xl p-4 sm:p-6 space-y-4 lg:col-span-2">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Alterar PIN de Entrada</h2>
+              <p class="text-xs text-slate-400">O novo PIN fica guardado apenas neste dispositivo (no armazenamento local).</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input id="currentPinInput" type="password" inputmode="numeric" placeholder="PIN atual" class="rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+              <input id="newPinInput" type="password" inputmode="numeric" placeholder="Novo PIN (mín. 4 dígitos)" class="rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+              <button id="changePinBtn" type="button" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs cursor-pointer">
+                Guardar Novo PIN
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+      <!-- MODAL NOVO COLABORADOR -->
+  <div id="newMemberModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-panel border border-slate-700 rounded-3xl p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Adicionar à Equipa</h3>
+        <button id="closeNewMemberModalBtn" type="button" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="newMemberNameInput" class="block text-xs text-slate-400 mb-1">Nome do Colaborador</label>
+          <input id="newMemberNameInput" type="text" placeholder="Ex.: Sr. Jorge" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelNewMemberModalBtn" type="button" class="px-4 py-2 rounded-xl bg-card border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Cancelar</button>
+        <button id="saveNewMemberModalBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">Adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NOVA OBRA -->
+  <div id="newObraModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-panel border border-slate-700 rounded-3xl p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Nova Obra</h3>
+        <button id="closeNewObraModalBtn" type="button" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="newObraNameInput" class="block text-xs text-slate-400 mb-1">Nome da Obra</label>
+          <input id="newObraNameInput" type="text" placeholder="Ex.: Vale da Cabra" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+        <div>
+          <label for="newObraAliasesInput" class="block text-xs text-slate-400 mb-1">Aliases (opcional, separados por vírgula)</label>
+          <input id="newObraAliasesInput" type="text" placeholder="Ex.: Vale, Casa do Vale" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelNewObraModalBtn" type="button" class="px-4 py-2 rounded-xl bg-card border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Cancelar</button>
+        <button id="saveNewObraModalBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">Criar Obra</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR ORÇAMENTO / DESPESAS DA OBRA -->
+  <div id="budgetModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-panel border border-slate-700 rounded-3xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="budgetModalTitle" class="text-base font-extrabold text-white">Editar Obra</h3>
+        <button id="closeBudgetModalBtn" type="button" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
+      </div>
+      <input id="budgetObraId" type="hidden" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Nome da Obra</label>
+          <input id="budgetNameInput" type="text" placeholder="Ex.: Vale da Cabra" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Aliases (separados por vírgula)</label>
+          <input id="budgetAliasesInput" type="text" placeholder="Ex.: Vale, Obra do Vale" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Orçamento / Receita estimada (€)</label>
+          <input id="budgetAmountInput" type="number" step="50" min="0" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Despesas extras / Materiais (€)</label>
+          <input id="budgetExpensesInput" type="number" step="10" min="0" class="w-full rounded-xl bg-card border border-slate-700 px-3.5 py-2.5 text-sm text-white" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button id="deleteObraModalBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-bold text-rose-300 cursor-pointer">Eliminar Obra</button>
+        <div class="flex gap-2">
+          <button id="cancelBudgetModalBtn" type="button" class="px-4 py-2 rounded-xl bg-card border border-slate-700 text-xs font-semibold text-slate-300 cursor-pointer">Cancelar</button>
+          <button id="saveBudgetModalBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer">Guardar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-2xl px-4 py-3 text-xs font-bold shadow-xl border"></div>
+
+  <script>
+    const APP_VERSION = 'v2.6';
+    const STORAGE_KEY = 'imhotep_diario_v2_1_state';
+    const DEMO_PIN = '2026';
+    const PIN_KEY = 'imhotep_user_pin';
+    function getStoredPin() {
+      return localStorage.getItem(PIN_KEY) || DEMO_PIN;
+    }
+
+    // Helper de data local YYYY-MM-DD
+    function getTodayIso() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function createSeedData() {
+      return {
+        meta: {
+          dirty: false,
+          autoBackup20h: true,
+          lastBackupAt: null,
+          lastTeam: [],
+          lastVehicle: 'Renault Trafic',
+          reminder: {
+            enabled: true,
+            time: '18:30',
+            lastNotifiedDate: null,
+            dismissedDate: null
+          }
+        },
+        collaborators: ['Diogo', 'Valdeir'],
+        obras: [],
+        entries: [],
+        materials: [],
+        telegramDrafts: [],
+        backups: []
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const seed = createSeedData();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+          return seed;
+        }
+        const parsed = JSON.parse(raw);
+        const seed = createSeedData();
+        return {
+          meta: {
+            ...seed.meta,
+            ...(parsed.meta || {}),
+            reminder: { ...seed.meta.reminder, ...((parsed.meta && parsed.meta.reminder) || {}) }
+          },
+          collaborators: Array.isArray(parsed.collaborators) && parsed.collaborators.length ? parsed.collaborators.filter(c => c.toLowerCase() !== 'sr. jorge') : seed.collaborators,
+          obras: Array.isArray(parsed.obras) ? parsed.obras : seed.obras,
+          entries: Array.isArray(parsed.entries) ? parsed.entries : seed.entries,
+          materials: Array.isArray(parsed.materials) ? parsed.materials : seed.materials,
+          telegramDrafts: Array.isArray(parsed.telegramDrafts) ? parsed.telegramDrafts : seed.telegramDrafts,
+          backups: Array.isArray(parsed.backups) ? parsed.backups : seed.backups
+        };
+      } catch (err) {
+        console.error('Erro ao ler estado:', err);
+        return createSeedData();
+      }
+    }
+
+    let isDemoMode = false;
+    function createDemoData() {
+      return {
+        meta: {
+          dirty: false,
+          autoBackup20h: false,
+          lastBackupAt: '2026-12-26T19:00:00.000Z',
+          lastTeam: ['João Silva', 'Manuel Costa'],
+          lastVehicle: 'Renault Trafic',
+          reminder: {
+            enabled: true,
+            time: '18:30',
+            lastNotifiedDate: null,
+            dismissedDate: null
+          }
+        },
+        collaborators: ['João Silva', 'Manuel Costa', 'Pedro Santos'],
+        obras: [
+          { id: 'demo-coimbra', name: 'Obra de Coimbra', aliases: ['Coimbra Centro', 'Apt. Coimbra'], budget: 1500, expenses: 250 },
+          { id: 'demo-pombal', name: 'Obra de Pombal', aliases: ['Pombal', 'Moradia Pombal'], budget: 600, expenses: 120 },
+          { id: 'demo-figueira', name: 'Obra de Figueira da Foz', aliases: ['Figueira', 'Figueira da Foz'], budget: 600, expenses: 90 }
+        ],
+        entries: [
+          // Obra de Coimbra: 10 dias únicos -> média 150€/dia (orçamento 1500€)
+          { id: 'de1', date: '2026-12-01', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Pladur / Barramento', notes: 'Estrutura metálica tetos', extraCost: 0 },
+          { id: 'de2', date: '2026-12-02', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Pladur / Barramento', notes: 'Aplicação de placas', extraCost: 0 },
+          { id: 'de3', date: '2026-12-03', obraId: 'demo-coimbra', hours: 8, team: ['João Silva'], vehicle: 'Renault Trafic', category: 'Isolamentos', notes: 'Lã mineral', extraCost: 0 },
+          { id: 'de4', date: '2026-12-04', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Pedro Santos'], vehicle: 'Renault Trafic', category: 'Barramento', notes: 'Primeira demão juntas', extraCost: 0 },
+          { id: 'de5', date: '2026-12-07', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Barramento', notes: 'Segunda demão juntas', extraCost: 0 },
+          { id: 'de6', date: '2026-12-08', obraId: 'demo-coimbra', hours: 8, team: ['João Silva'], vehicle: 'Renault Trafic', category: 'Pintura', notes: 'Lixagem e primário', extraCost: 0 },
+          { id: 'de7', date: '2026-12-09', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Pintura', notes: '1ª demão tinta', extraCost: 0 },
+          { id: 'de8', date: '2026-12-10', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Pintura', notes: 'Acabamentos e rodapés', extraCost: 0 },
+          { id: 'de9', date: '2026-12-11', obraId: 'demo-coimbra', hours: 8, team: ['João Silva'], vehicle: 'Renault Trafic', category: 'Pavimentos', notes: 'Colocação flutuante', extraCost: 0 },
+          { id: 'de10', date: '2026-12-14', obraId: 'demo-coimbra', hours: 8, team: ['João Silva', 'Pedro Santos'], vehicle: 'Renault Trafic', category: 'Limpeza / Acabamentos', notes: 'Retoques e entrega', extraCost: 0 },
+          // Obra de Pombal: 5 dias únicos -> média 120€/dia (orçamento 600€)
+          { id: 'de11', date: '2026-12-15', obraId: 'demo-pombal', hours: 8, team: ['Manuel Costa', 'Pedro Santos'], vehicle: 'Mercedes Vito', category: 'Pladur / Barramento', notes: 'Divisória sala', extraCost: 0 },
+          { id: 'de12', date: '2026-12-16', obraId: 'demo-pombal', hours: 8, team: ['Manuel Costa'], vehicle: 'Mercedes Vito', category: 'Isolamentos', notes: 'Isolamento acústico', extraCost: 0 },
+          { id: 'de13', date: '2026-12-17', obraId: 'demo-pombal', hours: 8, team: ['Manuel Costa', 'Pedro Santos'], vehicle: 'Mercedes Vito', category: 'Barramento', notes: 'Barramento geral', extraCost: 0 },
+          { id: 'de14', date: '2026-12-18', obraId: 'demo-pombal', hours: 8, team: ['Manuel Costa'], vehicle: 'Mercedes Vito', category: 'Pintura', notes: 'Pintura paredes', extraCost: 0 },
+          { id: 'de15', date: '2026-12-21', obraId: 'demo-pombal', hours: 8, team: ['Manuel Costa', 'Pedro Santos'], vehicle: 'Mercedes Vito', category: 'Limpeza / Acabamentos', notes: 'Limpeza final', extraCost: 0 },
+          // Obra de Figueira da Foz: 3 dias únicos -> média 200€/dia (orçamento 600€)
+          { id: 'de16', date: '2026-12-22', obraId: 'demo-figueira', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Pladur / Barramento', notes: 'Sanca iluminada', extraCost: 0 },
+          { id: 'de17', date: '2026-12-23', obraId: 'demo-figueira', hours: 8, team: ['João Silva', 'Manuel Costa'], vehicle: 'Renault Trafic', category: 'Barramento', notes: 'Acabamento Q3', extraCost: 0 },
+          { id: 'de18', date: '2026-12-24', obraId: 'demo-figueira', hours: 8, team: ['João Silva'], vehicle: 'Renault Trafic', category: 'Limpeza / Acabamentos', notes: 'Entrega ao cliente', extraCost: 0 }
+        ],
+        materials: [
+          { id: 'dm1', obraId: 'demo-coimbra', text: '2 latas tinta mate (exemplo)', done: false },
+          { id: 'dm2', obraId: 'demo-pombal', text: 'Silicone branco pintável (exemplo)', done: false }
+        ],
+        telegramDrafts: [
+          { id: 'dd1', text: 'Figueira, 8h, Renault, acabamento final (exemplo)', createdAt: '2026-12-24 18:10' }
+        ],
+        backups: []
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'wizard';
+    let wizardStep = 1;
+    let sortKey = 'uniqueDays';
+    let sortAsc = false;
+
+    const wizardDraft = {
+      date: getTodayIso(),
+      obraId: state.obras[0]?.id || '',
+      hours: 8,
+      team: [...(state.meta.lastTeam || [])],
+      vehicle: state.meta.lastVehicle || 'Renault Trafic',
+      category: 'Pladur / Barramento',
+      notes: '',
+      hasMaterial: false,
+      materialText: '',
+      hasIncident: false,
+      incidentText: '',
+      extraCost: 0
+    };
+
+    function saveState(markDirty = true) {
+      if (isDemoMode) {
+        showToast('Modo demonstração: alterações não são guardadas.', 'info');
+        updateHeaderBadges();
+        return;
+      }
+      if (markDirty) state.meta.dirty = true;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Erro ao guardar localStorage:', err);
+      }
+      updateHeaderBadges();
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      const styles = {
+        success: 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200',
+        warn: 'bg-amber-500/20 border-amber-500/50 text-amber-200',
+        error: 'bg-rose-500/20 border-rose-500/50 text-rose-200',
+        info: 'bg-slate-800 border-slate-600 text-slate-100'
+      };
+      box.className = `fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl px-4 py-3 text-xs font-bold shadow-xl border ${styles[type] || styles.info}`;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+
+    function formatCurrency(val) {
+      if (typeof val !== 'number' || Number.isNaN(val)) return 'N/D';
+      return `${val.toLocaleString('pt-PT', { maximumFractionDigits: 0 })} €`;
+    }
+
+    function updateHeaderBadges() {
+      const dirtyBadge = document.getElementById('dirtyBadge');
+      const lastBackupBadge = document.getElementById('lastBackupBadge');
+      const pendingBadge = document.getElementById('pendingBadge');
+
+      if (dirtyBadge) {
+        dirtyBadge.innerHTML = state.meta.dirty
+          ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Alterações por enviar'
+          : '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Sincronizado';
+        dirtyBadge.className = state.meta.dirty ? 'inline-flex items-center gap-1 text-amber-300' : 'inline-flex items-center gap-1 text-emerald-400';
+      }
+      if (lastBackupBadge) {
+        const dt = state.meta.lastBackupAt ? new Date(state.meta.lastBackupAt) : null;
+        lastBackupBadge.textContent = dt && !Number.isNaN(dt.getTime())
+          ? `Backup: ${dt.toLocaleDateString('pt-PT')} ${dt.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`
+          : 'Backup: --';
+      }
+      if (pendingBadge) {
+        const openMats = state.materials.filter(m => !m.done).length;
+        pendingBadge.textContent = String(openMats + state.telegramDrafts.length);
+      }
+    }
+
+    // BLOQUEIO / COFRE
+    function unlockApp() {
+      document.getElementById('lockScreen')?.classList.add('hidden');
+      document.getElementById('lockError')?.classList.add('hidden');
+    }
+
+    function lockApp() {
+      const pinInput = document.getElementById('pinInput');
+      if (pinInput) pinInput.value = '';
+      document.getElementById('lockScreen')?.classList.remove('hidden');
+    }
+
+    function setupLockScreen() {
+      document.getElementById('unlockForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const val = (document.getElementById('pinInput')?.value || '').trim();
+        if (val === getStoredPin()) {
+          isDemoMode = false;
+          state = loadState();
+          wizardDraft.obraId = state.obras[0]?.id || 'obr-coimbra';
+          renderAll();
+          unlockApp();
+          showToast('Cofre desbloqueado.', 'success');
+        } else {
+          document.getElementById('lockError')?.classList.remove('hidden');
+        }
+      });
+      document.getElementById('skipLockBtn')?.addEventListener('click', () => {
+        isDemoMode = true;
+        state = createDemoData();
+        wizardDraft.obraId = state.obras[0]?.id || 'demo-coimbra';
+        renderAll();
+        unlockApp();
+        showToast('Modo demonstração ativo (dados fictícios em memória).', 'warn');
+      });
+      document.getElementById('lockNowBtn')?.addEventListener('click', lockApp);
+    }
+
+    // NAVEGAÇÃO POR SEPARADORES
+    function setActiveTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(el => {
+        el.classList.toggle('hidden', el.id !== `tab-${tab}`);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
+          isActive
+            ? 'bg-amber-500 text-slate-950 font-extrabold'
+            : 'bg-card/70 text-slate-300 hover:bg-slate-800 border border-slate-800'
+        }`;
+      });
+      if (tab === 'analytics') {
+        renderAnalytics();
+      }
+    }
+
+    function setupTabs() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+      });
+      setActiveTab('wizard');
+    }
+
+    // WIZARD
+    function setWizardStep(step) {
+      wizardStep = Math.max(1, Math.min(4, step));
+      document.querySelectorAll('.wizard-step').forEach((el, idx) => {
+        el.classList.toggle('hidden', idx + 1 !== wizardStep);
+      });
+      document.querySelectorAll('.step-pill').forEach(btn => {
+        const s = Number(btn.dataset.stepBtn);
+        btn.className = `step-pill py-2.5 px-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
+          s === wizardStep
+            ? 'bg-amber-500/20 border-amber-500 text-amber-200'
+            : s < wizardStep
+              ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+              : 'bg-card border-slate-700 text-slate-400'
+        }`;
+      });
+      document.getElementById('wizardPrevBtn').disabled = wizardStep === 1;
+      document.getElementById('wizardNextBtn').classList.toggle('hidden', wizardStep === 4);
+      document.getElementById('wizardSaveBtn').classList.toggle('hidden', wizardStep !== 4);
+      if (wizardStep === 4) renderWizardSummary();
+    }
+
+    function findObraById(id) {
+      return state.obras.find(o => o.id === id) || state.obras[0] || { id: 'obr-default', name: 'Obra', aliases: [], budget: 0, expenses: 0 };
+    }
+
+    function renderWizardObras() {
+      const q = (document.getElementById('wizardObraSearch')?.value || '').trim().toLowerCase();
+      const container = document.getElementById('wizardObraCards');
+      if (!container) return;
+
+      const filtered = state.obras.filter(o => {
+        if (!q) return true;
+        const aliases = (o.aliases || []).join(' ').toLowerCase();
+        return o.name.toLowerCase().includes(q) || aliases.includes(q);
+      });
+
+      container.innerHTML = filtered.map(o => {
+        const selected = o.id === wizardDraft.obraId;
+        return `
+          <button type="button" data-select-obra="${o.id}" class="text-left p-4 rounded-2xl border transition cursor-pointer ${
+            selected ? 'bg-amber-500/15 border-amber-500' : 'bg-card border-slate-700 hover:border-slate-500'
+          }">
+            <div class="font-bold text-sm text-white">${o.name}</div>
+            <div class="text-[11px] text-slate-400 mt-1 truncate">Aliases: ${(o.aliases || []).join(', ') || '—'}</div>
+          </button>
+        `;
+      }).join('') || '<p class="text-xs text-slate-400">Nenhuma obra encontrada.</p>';
+
+      container.querySelectorAll('[data-select-obra]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          wizardDraft.obraId = btn.dataset.selectObra;
+          renderWizardObras();
+        });
+      });
+    }
+
+    function renderWizardTeam() {
+      const box = document.getElementById('wizardTeamChips');
+      if (!box) return;
+      const chips = state.collaborators.map(name => {
+        const active = wizardDraft.team.includes(name);
+        return `
+          <button type="button" data-team-chip="${name}" class="px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            active ? 'bg-emerald-500/20 border-emerald-500 text-emerald-200' : 'bg-card border-slate-700 text-slate-300'
+          }">${name}</button>
+        `;
+      }).join('');
+      const addBtn = `<button type="button" id="addTeamMemberBtn" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-dashed border-amber-500/60 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 transition cursor-pointer">+ Adicionar</button>`;
+      box.innerHTML = chips + addBtn;
+      box.querySelector('#addTeamMemberBtn')?.addEventListener('click', () => {
+        const modal = document.getElementById('newMemberModal');
+        const input = document.getElementById('newMemberNameInput');
+        if (!modal || !input) return;
+        input.value = '';
+        modal.classList.remove('hidden');
+        setTimeout(() => input.focus(), 50);
+      });
+      box.querySelectorAll('[data-team-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.teamChip;
+          if (wizardDraft.team.includes(name)) {
+            wizardDraft.team = wizardDraft.team.filter(n => n !== name);
+          } else {
+            wizardDraft.team.push(name);
+          }
+          renderWizardTeam();
+        });
+      });
+    }
+
+    function renderWizardSummary() {
+      const obra = findObraById(wizardDraft.obraId);
+      const summary = document.getElementById('wizardSummary');
+      if (!summary) return;
+      summary.innerHTML = `
+        <div><strong class="text-white">Data:</strong> ${wizardDraft.date} • <strong class="text-white">Obra:</strong> ${obra.name}</div>
+        <div><strong class="text-white">Horas:</strong> ${wizardDraft.hours}h • <strong class="text-white">Equipa:</strong> ${wizardDraft.team.join(', ') || 'Sem equipa'}</div>
+        <div><strong class="text-white">Viatura:</strong> ${wizardDraft.vehicle} • <strong class="text-white">Tarefa:</strong> ${wizardDraft.category}</div>
+        <div><strong class="text-white">Material pendente:</strong> ${wizardDraft.hasMaterial ? (wizardDraft.materialText || 'Sim') : 'Não'} • <strong class="text-white">Extra:</strong> ${formatCurrency(Number(wizardDraft.extraCost) || 0)}</div>
+      `;
+    }
+
+    function cloneLastEntry() {
+      const last = state.entries[state.entries.length - 1];
+      if (!last) {
+        showToast('Ainda não há registos anteriores.', 'warn');
+        return;
+      }
+      wizardDraft.date = getTodayIso();
+      wizardDraft.obraId = last.obraId;
+      wizardDraft.hours = last.hours;
+      wizardDraft.team = [...(last.team || [])];
+      wizardDraft.vehicle = last.vehicle || 'Renault Trafic';
+      wizardDraft.category = last.category || 'Pladur / Barramento';
+      wizardDraft.notes = last.notes || '';
+      document.getElementById('wizardDate').value = wizardDraft.date;
+      document.getElementById('wizardHours').value = wizardDraft.hours;
+      if (typeof updateHoursPresetHighlight === 'function') updateHoursPresetHighlight();
+      document.getElementById('wizardVehicle').value = wizardDraft.vehicle;
+      document.getElementById('wizardCategory').value = wizardDraft.category;
+      document.getElementById('wizardNotes').value = wizardDraft.notes;
+      renderWizardObras();
+      renderWizardTeam();
+      setActiveTab('wizard');
+      setWizardStep(1);
+      showToast('Último registo clonado para hoje.', 'success');
+    }
+
+    function setupWizardEvents() {
+      const dateInput = document.getElementById('wizardDate');
+      if (dateInput) {
+        dateInput.value = wizardDraft.date;
+        dateInput.addEventListener('change', (e) => { wizardDraft.date = e.target.value || getTodayIso(); });
+      }
+
+      document.querySelectorAll('[data-step-btn]').forEach(btn => {
+        btn.addEventListener('click', () => setWizardStep(Number(btn.dataset.stepBtn)));
+      });
+
+      document.getElementById('wizardPrevBtn')?.addEventListener('click', () => setWizardStep(wizardStep - 1));
+      document.getElementById('wizardNextBtn')?.addEventListener('click', () => setWizardStep(wizardStep + 1));
+
+      document.getElementById('wizardObraSearch')?.addEventListener('input', renderWizardObras);
+
+      function openNewObraModal(prefillName = '') {
+        const modal = document.getElementById('newObraModal');
+        const nameInput = document.getElementById('newObraNameInput');
+        const aliasesInput = document.getElementById('newObraAliasesInput');
+        if (!modal || !nameInput) return;
+        nameInput.value = prefillName;
+        if (aliasesInput) aliasesInput.value = '';
+        modal.classList.remove('hidden');
+        setTimeout(() => nameInput.focus(), 50);
+      }
+
+      document.getElementById('wizardQuickNewObraBtn')?.addEventListener('click', () => {
+        const searchEl = document.getElementById('wizardObraSearch');
+        openNewObraModal((searchEl?.value || '').trim());
+      });
+
+      document.getElementById('obrasTabNewBtn')?.addEventListener('click', () => openNewObraModal(''));
+
+      function closeNewObraModal() {
+        document.getElementById('newObraModal')?.classList.add('hidden');
+      }
+
+      document.getElementById('closeNewObraModalBtn')?.addEventListener('click', closeNewObraModal);
+      document.getElementById('cancelNewObraModalBtn')?.addEventListener('click', closeNewObraModal);
+
+      document.getElementById('saveNewObraModalBtn')?.addEventListener('click', () => {
+        const nameInput = document.getElementById('newObraNameInput');
+        const aliasesInput = document.getElementById('newObraAliasesInput');
+        const name = (nameInput?.value || '').trim();
+        if (!name) {
+          showToast('Escreve o nome da obra.', 'warn');
+          nameInput?.focus();
+          return;
+        }
+        const aliases = (aliasesInput?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+        const id = `obr-${Date.now()}`;
+        state.obras.push({ id, name, aliases, budget: 0, expenses: 0 });
+        wizardDraft.obraId = id;
+        const searchEl = document.getElementById('wizardObraSearch');
+        if (searchEl) searchEl.value = '';
+        closeNewObraModal();
+        saveState();
+        renderAll();
+        showToast(`Obra "${name}" criada.`, 'success');
+      });
+
+      document.getElementById('newObraNameInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('saveNewObraModalBtn')?.click();
+        }
+      });
+
+      function closeNewMemberModal() {
+        document.getElementById('newMemberModal')?.classList.add('hidden');
+      }
+
+      document.getElementById('closeNewMemberModalBtn')?.addEventListener('click', closeNewMemberModal);
+      document.getElementById('cancelNewMemberModalBtn')?.addEventListener('click', closeNewMemberModal);
+
+      document.getElementById('saveNewMemberModalBtn')?.addEventListener('click', () => {
+        const input = document.getElementById('newMemberNameInput');
+        const name = (input?.value || '').trim();
+        if (!name) {
+          showToast('Escreve o nome do colaborador.', 'warn');
+          input?.focus();
+          return;
+        }
+        const exists = state.collaborators.some(c => c.toLowerCase() === name.toLowerCase());
+        if (!exists) {
+          state.collaborators.push(name);
+        }
+        if (!wizardDraft.team.includes(name)) {
+          wizardDraft.team.push(name);
+        }
+        closeNewMemberModal();
+        saveState();
+        renderWizardTeam();
+        showToast(exists ? `"${name}" já existia e foi selecionado.` : `"${name}" adicionado à equipa.`, 'success');
+      });
+
+      document.getElementById('newMemberNameInput')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('saveNewMemberModalBtn')?.click();
+        }
+      });
+
+      function updateHoursPresetHighlight() {
+        const val = Number(wizardDraft.hours);
+        document.querySelectorAll('[data-hours-preset]').forEach(btn => {
+          const isMatch = Number(btn.dataset.hoursPreset) === val;
+          btn.className = `hours-preset px-4 py-2.5 rounded-xl border text-sm font-bold transition cursor-pointer ${
+            isMatch
+              ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-sm'
+              : 'bg-card border-slate-700 text-slate-200 hover:border-slate-500'
+          }`;
+        });
+      }
+
+      document.querySelectorAll('[data-hours-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          wizardDraft.hours = Number(btn.dataset.hoursPreset);
+          document.getElementById('wizardHours').value = wizardDraft.hours;
+          updateHoursPresetHighlight();
+        });
+      });
+
+      document.getElementById('wizardHours')?.addEventListener('input', (e) => {
+        wizardDraft.hours = Math.max(0.5, Number(e.target.value) || 8);
+        updateHoursPresetHighlight();
+      });
+
+      updateHoursPresetHighlight();
+
+      document.getElementById('wizardVehicle')?.addEventListener('change', (e) => { wizardDraft.vehicle = e.target.value; });
+      document.getElementById('wizardCategory')?.addEventListener('change', (e) => { wizardDraft.category = e.target.value; });
+      document.getElementById('wizardNotes')?.addEventListener('input', (e) => { wizardDraft.notes = e.target.value; });
+
+      document.getElementById('wizardHasMaterial')?.addEventListener('change', (e) => {
+        wizardDraft.hasMaterial = e.target.checked;
+        document.getElementById('wizardMaterialBox')?.classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('wizardMaterialText')?.addEventListener('input', (e) => { wizardDraft.materialText = e.target.value; });
+
+      document.getElementById('wizardHasIncident')?.addEventListener('change', (e) => {
+        wizardDraft.hasIncident = e.target.checked;
+        document.getElementById('wizardIncidentBox')?.classList.toggle('hidden', !e.target.checked);
+      });
+      document.getElementById('wizardIncidentText')?.addEventListener('input', (e) => { wizardDraft.incidentText = e.target.value; });
+      document.getElementById('wizardExtraCost')?.addEventListener('input', (e) => { wizardDraft.extraCost = Math.max(0, Number(e.target.value) || 0); });
+
+      document.getElementById('wizardSaveBtn')?.addEventListener('click', () => {
+        const entry = {
+          id: `e-${Date.now()}`,
+          date: wizardDraft.date || getTodayIso(),
+          obraId: wizardDraft.obraId,
+          hours: Number(wizardDraft.hours) || 8,
+          team: [...wizardDraft.team],
+          vehicle: wizardDraft.vehicle,
+          category: wizardDraft.category,
+          notes: wizardDraft.notes.trim(),
+          extraCost: wizardDraft.hasIncident ? Number(wizardDraft.extraCost) || 0 : 0
+        };
+        state.entries.push(entry);
+
+        if (wizardDraft.hasMaterial && wizardDraft.materialText.trim()) {
+          state.materials.unshift({
+            id: `m-${Date.now()}`,
+            obraId: wizardDraft.obraId,
+            text: wizardDraft.materialText.trim(),
+            done: false
+          });
+        }
+
+        if (entry.extraCost > 0) {
+          const obra = state.obras.find(o => o.id === entry.obraId);
+          if (obra) obra.expenses = (Number(obra.expenses) || 0) + entry.extraCost;
+        }
+
+        state.meta.lastTeam = [...wizardDraft.team];
+        state.meta.lastVehicle = wizardDraft.vehicle;
+        saveState();
+
+        wizardDraft.notes = '';
+        wizardDraft.hasMaterial = false;
+        wizardDraft.materialText = '';
+        wizardDraft.hasIncident = false;
+        wizardDraft.incidentText = '';
+        wizardDraft.extraCost = 0;
+        document.getElementById('wizardNotes').value = '';
+        document.getElementById('wizardHasMaterial').checked = false;
+        document.getElementById('wizardMaterialBox').classList.add('hidden');
+        document.getElementById('wizardHasIncident').checked = false;
+        document.getElementById('wizardIncidentBox').classList.add('hidden');
+
+        renderAll();
+        setWizardStep(1);
+        showToast('Registo diário guardado.', 'success');
+      });
+
+      document.getElementById('wizardCloneBtn')?.addEventListener('click', cloneLastEntry);
+      document.getElementById('quickCloneBtn')?.addEventListener('click', cloneLastEntry);
+      setWizardStep(1);
+    }
+
+    function renderRecentEntries() {
+      const list = document.getElementById('recentEntriesList');
+      const countEl = document.getElementById('entriesCountLabel');
+      if (!list) return;
+      if (countEl) countEl.textContent = `${state.entries.length} registos`;
+
+      const sorted = [...state.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+      list.innerHTML = sorted.map(e => {
+        const obra = findObraById(e.obraId);
+        return `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+            <div>
+              <div class="text-sm font-bold text-white">${obra.name} <span class="text-amber-300 font-semibold">• ${e.hours}h</span></div>
+              <div class="text-xs text-slate-400">${e.date} • ${e.vehicle} • ${e.category}${e.notes ? ` — ${e.notes}` : ''}</div>
+            </div>
+            <div class="text-xs text-slate-400">${(e.team || []).join(', ')}</div>
+          </div>
+        `;
+      }).join('') || '<p class="py-4 text-xs text-slate-400">Sem registos.</p>';
+    }
+
+    // OBRAS & FUSÃO
+    function renderObrasTab() {
+      const srcSel = document.getElementById('mergeSourceSelect');
+      const tgtSel = document.getElementById('mergeTargetSelect');
+      const matSel = document.getElementById('newMaterialObra');
+      const anaSel = document.getElementById('analyticsFilterObra');
+
+      const opts = state.obras.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+      if (srcSel) srcSel.innerHTML = opts;
+      if (tgtSel) {
+        tgtSel.innerHTML = opts;
+        if (state.obras.length > 1) tgtSel.selectedIndex = 1;
+      }
+      if (matSel) matSel.innerHTML = opts;
+      if (anaSel) {
+        const cur = anaSel.value;
+        anaSel.innerHTML = `<option value="all">Todas as obras</option>${opts}`;
+        if ([...anaSel.options].some(o => o.value === cur)) anaSel.value = cur;
+      }
+
+      const grid = document.getElementById('obrasGrid');
+      if (!grid) return;
+
+      grid.innerHTML = state.obras.map(o => {
+        const stats = computeObraStats(o.id);
+        return `
+          <div class="bg-card border border-slate-700/80 rounded-2xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-base font-extrabold text-white">${o.name}</h3>
+                <p class="text-[11px] text-slate-400">Aliases: ${(o.aliases || []).join(', ') || 'Nenhum'}</p>
+              </div>
+              <button type="button" data-edit-obra="${o.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 cursor-pointer">
+                Editar
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center bg-obsidian/60 rounded-xl p-2.5">
+              <div><div class="text-[10px] text-slate-400">Dias</div><div class="text-sm font-bold text-white">${stats.uniqueDays}</div></div>
+              <div><div class="text-[10px] text-slate-400">Horas</div><div class="text-sm font-bold text-white">${stats.hours}h</div></div>
+              <div><div class="text-[10px] text-slate-400">€/Dia</div><div class="text-sm font-bold text-emerald-300">${stats.perDay === null ? 'N/D' : formatCurrency(stats.perDay)}</div></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-edit-obra]').forEach(btn => {
+        btn.addEventListener('click', () => openBudgetModal(btn.dataset.editObra));
+      });
+    }
+
+    function openBudgetModal(obraId) {
+      const obra = state.obras.find(o => o.id === obraId);
+      if (!obra) return;
+      document.getElementById('budgetObraId').value = obra.id;
+      document.getElementById('budgetModalTitle').textContent = `Editar — ${obra.name}`;
+      document.getElementById('budgetNameInput').value = obra.name || '';
+      document.getElementById('budgetAliasesInput').value = (obra.aliases || []).join(', ');
+      document.getElementById('budgetAmountInput').value = obra.budget || 0;
+      document.getElementById('budgetExpensesInput').value = obra.expenses || 0;
+      document.getElementById('budgetModal')?.classList.remove('hidden');
+    }
+
+    function setupObrasEvents() {
+      document.getElementById('mergeObrasBtn')?.addEventListener('click', () => {
+        const srcId = document.getElementById('mergeSourceSelect')?.value;
+        const tgtId = document.getElementById('mergeTargetSelect')?.value;
+        if (!srcId || !tgtId || srcId === tgtId) {
+          showToast('Escolhe duas obras diferentes para fundir.', 'warn');
+          return;
+        }
+        const src = state.obras.find(o => o.id === srcId);
+        const tgt = state.obras.find(o => o.id === tgtId);
+        if (!src || !tgt) return;
+
+        tgt.aliases = Array.from(new Set([...(tgt.aliases || []), src.name, ...(src.aliases || [])]));
+        tgt.budget = (Number(tgt.budget) || 0) + (Number(src.budget) || 0);
+        tgt.expenses = (Number(tgt.expenses) || 0) + (Number(src.expenses) || 0);
+
+        state.entries.forEach(e => { if (e.obraId === srcId) e.obraId = tgtId; });
+        state.materials.forEach(m => { if (m.obraId === srcId) m.obraId = tgtId; });
+        if (wizardDraft.obraId === srcId) wizardDraft.obraId = tgtId;
+
+        state.obras = state.obras.filter(o => o.id !== srcId);
+        saveState();
+        renderAll();
+        showToast(`"${src.name}" fundida em "${tgt.name}".`, 'success');
+      });
+
+      document.getElementById('closeBudgetModalBtn')?.addEventListener('click', () => document.getElementById('budgetModal')?.classList.add('hidden'));
+      document.getElementById('cancelBudgetModalBtn')?.addEventListener('click', () => document.getElementById('budgetModal')?.classList.add('hidden'));
+      document.getElementById('saveBudgetModalBtn')?.addEventListener('click', () => {
+        const id = document.getElementById('budgetObraId')?.value;
+        const obra = state.obras.find(o => o.id === id);
+        if (!obra) return;
+        const newName = (document.getElementById('budgetNameInput')?.value || '').trim();
+        if (!newName) {
+          showToast('O nome da obra não pode ficar vazio.', 'warn');
+          return;
+        }
+        const aliasesRaw = document.getElementById('budgetAliasesInput')?.value || '';
+        obra.name = newName;
+        obra.aliases = aliasesRaw.split(',').map(s => s.trim()).filter(Boolean);
+        obra.budget = Math.max(0, Number(document.getElementById('budgetAmountInput')?.value) || 0);
+        obra.expenses = Math.max(0, Number(document.getElementById('budgetExpensesInput')?.value) || 0);
+        saveState();
+        document.getElementById('budgetModal')?.classList.add('hidden');
+        renderAll();
+        renderAnalytics();
+        showToast('Obra atualizada.', 'success');
+      });
+
+      document.getElementById('deleteObraModalBtn')?.addEventListener('click', () => {
+        const id = document.getElementById('budgetObraId')?.value;
+        const obra = state.obras.find(o => o.id === id);
+        if (!obra) return;
+        const count = state.entries.filter(e => e.obraId === id).length;
+        const msg = count > 0
+          ? `Eliminar "${obra.name}" e os seus ${count} registo(s) associados? Esta ação não pode ser desfeita.`
+          : `Eliminar a obra "${obra.name}"?`;
+        if (!window.confirm(msg)) return;
+        state.obras = state.obras.filter(o => o.id !== id);
+        state.entries = state.entries.filter(e => e.obraId !== id);
+        state.materials = state.materials.filter(m => m.obraId !== id);
+        if (wizardDraft.obraId === id) wizardDraft.obraId = state.obras[0]?.id || '';
+        saveState();
+        document.getElementById('budgetModal')?.classList.add('hidden');
+        renderAll();
+        renderAnalytics();
+        showToast(`Obra "${obra.name}" eliminada.`, 'success');
+      });
+    }
+
+    // ANÁLISE & RENTABILIDADE
+    function computeObraStats(obraId) {
+      const obra = findObraById(obraId);
+      const entries = state.entries.filter(e => e.obraId === obraId);
+      const uniqueDays = new Set(entries.map(e => e.date)).size;
+      const hours = entries.reduce((acc, e) => acc + (Number(e.hours) || 0), 0);
+      const equivDays = Number((hours / 8).toFixed(1));
+      const budget = Number(obra.budget) || 0;
+      const expenses = Number(obra.expenses) || 0;
+      const perDay = budget > 0 && uniqueDays > 0 ? budget / uniqueDays : null;
+      const perHour = budget > 0 && hours > 0 ? budget / hours : null;
+      const margin = budget > 0 ? ((budget - expenses) / budget) * 100 : null;
+      return { id: obra.id, name: obra.name, uniqueDays, equivDays, hours, budget, expenses, perDay, perHour, margin };
+    }
+
+    function drawBarChart(canvasId, labels, values, color) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width || canvas.parentElement.clientWidth || 400;
+      const height = 220;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      const maxVal = Math.max(1, ...values);
+      const padBottom = 36;
+      const padTop = 18;
+      const chartH = height - padBottom - padTop;
+      const barW = Math.max(24, Math.min(72, (width - 40) / Math.max(1, labels.length) - 16));
+      const gap = 16;
+      const totalW = labels.length * (barW + gap) - gap;
+      let startX = Math.max(16, (width - totalW) / 2);
+
+      labels.forEach((lbl, i) => {
+        const val = values[i] || 0;
+        const barH = (val / maxVal) * chartH;
+        const x = startX + i * (barW + gap);
+        const y = padTop + (chartH - barH);
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, barH, [8, 8, 2, 2]);
+        ctx.fill();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(Math.round(val)), x + barW / 2, y - 5);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.fillText(lbl.slice(0, 11), x + barW / 2, height - 12);
+      });
+    }
+
+    function renderAnalytics() {
+      const filterId = document.getElementById('analyticsFilterObra')?.value || 'all';
+      const obrasList = filterId === 'all' ? state.obras : state.obras.filter(o => o.id === filterId);
+      let rows = obrasList.map(o => computeObraStats(o.id));
+
+      const totalHours = rows.reduce((s, r) => s + r.hours, 0);
+      const totalDays = new Set(state.entries.filter(e => filterId === 'all' || e.obraId === filterId).map(e => e.date)).size;
+      const totalBudget = rows.reduce((s, r) => s + r.budget, 0);
+      const avgPerDay = totalBudget > 0 && totalDays > 0 ? totalBudget / totalDays : null;
+
+      document.getElementById('kpiHours').textContent = `${totalHours}h`;
+      document.getElementById('kpiDays').textContent = String(totalDays);
+      document.getElementById('kpiBudget').textContent = formatCurrency(totalBudget);
+      document.getElementById('kpiPerDay').textContent = avgPerDay === null ? 'N/D' : formatCurrency(avgPerDay);
+
+      drawBarChart('hoursByObraChart', rows.map(r => r.name), rows.map(r => r.hours), '#f59e0b');
+      drawBarChart('revenuePerDayChart', rows.map(r => r.name), rows.map(r => r.perDay || 0), '#10b981');
+
+      rows.sort((a, b) => {
+        const av = a[sortKey] ?? -Infinity;
+        const bv = b[sortKey] ?? -Infinity;
+        if (typeof av === 'string') return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+        return sortAsc ? av - bv : bv - av;
+      });
+
+      const tbody = document.getElementById('analyticsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-card/50">
+          <td class="py-2.5 px-3 font-bold text-white">${r.name}</td>
+          <td class="py-2.5 px-3 text-amber-300 font-semibold">${r.uniqueDays}</td>
+          <td class="py-2.5 px-3 text-slate-300">${r.equivDays}</td>
+          <td class="py-2.5 px-3 text-slate-200">${r.hours}h</td>
+          <td class="py-2.5 px-3 text-slate-200">${r.budget > 0 ? formatCurrency(r.budget) : 'N/D'}</td>
+          <td class="py-2.5 px-3 text-emerald-300 font-semibold">${r.perDay === null ? 'N/D' : formatCurrency(r.perDay)}</td>
+          <td class="py-2.5 px-3 text-slate-200">${r.perHour === null ? 'N/D' : `${r.perHour.toFixed(1)} €/h`}</td>
+          <td class="py-2.5 px-3 text-slate-200">${r.margin === null ? 'N/D' : `${r.margin.toFixed(1)}%`}</td>
+          <td class="py-2.5 px-3">
+            <button type="button" data-modal-obra="${r.id}" class="px-2.5 py-1 rounded-lg bg-card hover:bg-slate-800 border border-slate-700 text-xs text-amber-300 cursor-pointer">Editar</button>
+          </td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('[data-modal-obra]').forEach(btn => {
+        btn.addEventListener('click', () => openBudgetModal(btn.dataset.modalObra));
+      });
+    }
+
+    function setupAnalyticsEvents() {
+      document.getElementById('analyticsFilterObra')?.addEventListener('change', renderAnalytics);
+      document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', () => {
+          const k = th.dataset.sort;
+          if (sortKey === k) sortAsc = !sortAsc;
+          else { sortKey = k; sortAsc = false; }
+          renderAnalytics();
+        });
+      });
+      document.getElementById('exportCsvBtn')?.addEventListener('click', () => {
+        const rows = state.obras.map(o => computeObraStats(o.id));
+        const lines = [
+          'Obra,Dias Unicos,Dias Equiv 8h,Horas,Orcamento,EUR Dia,EUR Hora,Margem Liq %',
+          ...rows.map(r => `"${r.name}",${r.uniqueDays},${r.equivDays},${r.hours},${r.budget},${r.perDay ?? 'N/D'},${r.perHour ?? 'N/D'},${r.margin ?? 'N/D'}`)
+        ];
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `imhotep-rentabilidade-${getTodayIso()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('CSV exportado.', 'success');
+      });
+    }
+
+    // PENDENTES & TELEGRAM
+    function renderPendingTab() {
+      const matList = document.getElementById('materialsList');
+      if (matList) {
+        matList.innerHTML = state.materials.map(m => {
+          const obra = findObraById(m.obraId);
+          return `
+            <div class="flex items-center justify-between gap-2 bg-card border border-slate-700/70 rounded-xl px-3.5 py-2.5">
+              <label class="flex items-center gap-2.5 text-sm cursor-pointer ${m.done ? 'line-through text-slate-500' : 'text-white'}">
+                <input type="checkbox" data-mat-id="${m.id}" ${m.done ? 'checked' : ''} class="w-4 h-4 accent-emerald-500 cursor-pointer" />
+                <span>${m.text} <span class="text-xs text-amber-300">(${obra.name})</span></span>
+              </label>
+            </div>
+          `;
+        }).join('') || '<p class="text-xs text-slate-400">Sem materiais pendentes.</p>';
+
+        matList.querySelectorAll('[data-mat-id]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const item = state.materials.find(m => m.id === chk.dataset.matId);
+            if (item) { item.done = chk.checked; saveState(); updateHeaderBadges(); }
+          });
+        });
+      }
+
+      const draftsList = document.getElementById('draftsList');
+      if (draftsList) {
+        draftsList.innerHTML = state.telegramDrafts.map(d => `
+          <div class="bg-card border border-slate-700/70 rounded-xl p-3 space-y-2">
+            <div class="text-xs text-slate-200">${d.text}</div>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-slate-400">${d.createdAt}</span>
+              <button type="button" data-approve-draft="${d.id}" class="px-3 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-xs font-bold text-emerald-300 cursor-pointer">
+                Converter em Registo
+              </button>
+            </div>
+          </div>
+        `).join('') || '<p class="text-xs text-slate-400">Sem rascunhos pendentes.</p>';
+
+        draftsList.querySelectorAll('[data-approve-draft]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.approveDraft;
+            const d = state.telegramDrafts.find(x => x.id === id);
+            if (!d) return;
+            state.entries.push({
+              id: `e-${Date.now()}`,
+              date: getTodayIso(),
+              obraId: state.obras[0]?.id || '',
+              hours: 8,
+              team: [...state.meta.lastTeam],
+              vehicle: state.meta.lastVehicle || 'Renault Trafic',
+              category: 'Pladur / Barramento',
+              notes: d.text,
+              extraCost: 0
+            });
+            state.telegramDrafts = state.telegramDrafts.filter(x => x.id !== id);
+            saveState();
+            renderAll();
+            showToast('Rascunho convertido em registo.', 'success');
+          });
+        });
+      }
+    }
+
+    function setupPendingEvents() {
+      document.getElementById('addMaterialBtn')?.addEventListener('click', () => {
+        const input = document.getElementById('newMaterialInput');
+        const obraId = document.getElementById('newMaterialObra')?.value || state.obras[0]?.id;
+        const text = (input?.value || '').trim();
+        if (!text) return;
+        state.materials.unshift({ id: `m-${Date.now()}`, obraId, text, done: false });
+        input.value = '';
+        saveState();
+        renderPendingTab();
+      });
+
+      document.getElementById('addDraftBtn')?.addEventListener('click', () => {
+        const input = document.getElementById('newDraftInput');
+        const text = (input?.value || '').trim();
+        if (!text) return;
+        state.telegramDrafts.unshift({ id: `d-${Date.now()}`, text, createdAt: new Date().toLocaleString('pt-PT') });
+        input.value = '';
+        saveState();
+        renderPendingTab();
+        updateHeaderBadges();
+      });
+    }
+
+    // COFRE & BACKUP (PBKDF2 + AES-GCM)
+    async function encryptPayload(password, obj) {
+      const enc = new TextEncoder();
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt']
+      );
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
+      return {
+        salt: Array.from(salt),
+        iv: Array.from(iv),
+        data: Array.from(new Uint8Array(cipher))
+      };
+    }
+
+    async function decryptPayload(password, pkg) {
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: new Uint8Array(pkg.salt), iterations: 100000, hash: 'SHA-256' },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['decrypt']
+      );
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(pkg.iv) }, key, new Uint8Array(pkg.data));
+      return JSON.parse(dec.decode(plain));
+    }
+
+    async function createEncryptedBackup(pass) {
+      if (isDemoMode) { showToast('Backups desativados em modo demonstração.', 'warn'); return; }
+      const password = (pass || '').trim() || getStoredPin();
+      const snapshot = { entries: state.entries, obras: state.obras, materials: state.materials };
+      const payload = await encryptPayload(password, snapshot);
+      const now = new Date();
+      const fileName = `imhotep-backup-${getTodayIso()}-${now.getHours()}${now.getMinutes()}.enc`;
+      state.backups.unshift({ id: `b-${Date.now()}`, fileName, createdAt: now.toISOString(), payload });
+      state.backups = state.backups.slice(0, 14);
+      state.meta.lastBackupAt = now.toISOString();
+      state.meta.dirty = false;
+      saveState(false);
+      renderDriveBackups();
+      showToast(`Backup cifrado guardado em Imhotep_Backups (${fileName}).`, 'success');
+    }
+
+    function renderDriveBackups() {
+      const box = document.getElementById('backupsList');
+      if (!box) return;
+      box.innerHTML = state.backups.map(b => `
+        <div class="flex items-center justify-between gap-2 bg-card border border-slate-700/70 rounded-xl px-3 py-2 text-xs">
+          <div class="truncate">
+            <div class="font-bold text-white truncate">${b.fileName}</div>
+            <div class="text-[10px] text-slate-400">Imhotep_Backups • ${new Date(b.createdAt).toLocaleString('pt-PT')}</div>
+          </div>
+          ${b.payload ? `<button type="button" data-restore-id="${b.id}" class="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold cursor-pointer shrink-0">Restaurar</button>` : '<span class="text-[10px] text-slate-500">Demo</span>'}
+        </div>
+      `).join('');
+
+      box.querySelectorAll('[data-restore-id]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const bk = state.backups.find(x => x.id === btn.dataset.restoreId);
+          if (!bk || !bk.payload) return;
+          const pass = (document.getElementById('vaultPassInput')?.value || '').trim() || getStoredPin();
+          try {
+            const restored = await decryptPayload(pass, bk.payload);
+            state.entries = restored.entries || state.entries;
+            state.obras = restored.obras || state.obras;
+            state.materials = restored.materials || state.materials;
+            saveState(false);
+            renderAll();
+            showToast('Backup restaurado com sucesso.', 'success');
+          } catch {
+            showToast('Palavra-passe incorreta para decifrar o backup.', 'error');
+          }
+        });
+      });
+    }
+
+    function setupVaultEvents() {
+      document.getElementById('vaultExportBtn')?.addEventListener('click', () => {
+        createEncryptedBackup(document.getElementById('vaultPassInput')?.value);
+      });
+      document.getElementById('headerBackupBtn')?.addEventListener('click', () => {
+        createEncryptedBackup(document.getElementById('vaultPassInput')?.value || getStoredPin());
+      });
+      const autoToggle = document.getElementById('autoBackupToggle');
+      if (autoToggle) {
+        autoToggle.checked = Boolean(state.meta.autoBackup20h);
+        autoToggle.addEventListener('change', (e) => {
+          state.meta.autoBackup20h = e.target.checked;
+          saveState(false);
+        });
+      }
+
+      document.getElementById('changePinBtn')?.addEventListener('click', () => {
+        if (isDemoMode) { showToast('Indisponível em modo demonstração.', 'warn'); return; }
+        const current = (document.getElementById('currentPinInput')?.value || '').trim();
+        const next = (document.getElementById('newPinInput')?.value || '').trim();
+        if (current !== getStoredPin()) {
+          showToast('PIN atual incorreto.', 'error');
+          return;
+        }
+        if (next.length < 4) {
+          showToast('O novo PIN deve ter pelo menos 4 dígitos.', 'warn');
+          return;
+        }
+        localStorage.setItem(PIN_KEY, next);
+        document.getElementById('currentPinInput').value = '';
+        document.getElementById('newPinInput').value = '';
+        showToast('PIN de entrada alterado com sucesso.', 'success');
+      });
+
+      async function buildEncBlob() {
+        const pass = (document.getElementById('vaultPassInput')?.value || '').trim() || getStoredPin();
+        const payload = await encryptPayload(pass, { entries: state.entries, obras: state.obras, materials: state.materials });
+        const fileName = `imhotep-backup-${getTodayIso()}.enc`;
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        return { fileName, blob };
+      }
+
+      document.getElementById('downloadEncBtn')?.addEventListener('click', async () => {
+        const { fileName, blob } = await buildEncBlob();
+        if (window.showSaveFilePicker) {
+          try {
+            const handle = await window.showSaveFilePicker({
+              suggestedName: fileName,
+              types: [{ description: 'Backup cifrado Imhotep (.enc)', accept: { 'application/octet-stream': ['.enc'] } }]
+            });
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+            state.meta.lastBackupAt = new Date().toISOString();
+            state.meta.dirty = false;
+            saveState(false);
+            showToast(`Ficheiro ${fileName} guardado na pasta escolhida.`, 'success');
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.click();
+        URL.revokeObjectURL(url);
+        state.meta.lastBackupAt = new Date().toISOString();
+        state.meta.dirty = false;
+        saveState(false);
+        showToast(`Ficheiro ${fileName} descarregado.`, 'success');
+      });
+
+      document.getElementById('shareEncBtn')?.addEventListener('click', async () => {
+        const { fileName, blob } = await buildEncBlob();
+        const file = new File([blob], fileName, { type: 'application/octet-stream' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: 'Backup Diário Imhotep',
+              text: 'Guarda este ficheiro cifrado (.enc) na tua pasta do Google Drive.'
+            });
+            state.meta.lastBackupAt = new Date().toISOString();
+            state.meta.dirty = false;
+            saveState(false);
+            showToast(`Backup ${fileName} partilhado.`, 'success');
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        showToast('Partilha nativa indisponível neste dispositivo. Usa "Guardar / Escolher Pasta (.enc)".', 'warn');
+      });
+
+      document.getElementById('importEncInput')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const pass = (document.getElementById('vaultPassInput')?.value || '').trim() || getStoredPin();
+        try {
+          const text = await file.text();
+          const pkg = JSON.parse(text);
+          const restored = await decryptPayload(pass, pkg);
+          state.entries = restored.entries || state.entries;
+          state.obras = restored.obras || state.obras;
+          state.materials = restored.materials || state.materials;
+          saveState(false);
+          renderAll();
+          showToast('Backup .enc importado e restaurado com sucesso!', 'success');
+        } catch {
+          showToast('Erro ao decifrar: verifica a palavra-passe ou o ficheiro.', 'error');
+        }
+        e.target.value = '';
+      });
+    
+    }
+
+    // LEMBRETES & NOTIFICAÇÕES
+    function getNotificationPermissionState() {
+      if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+      return Notification.permission;
+    }
+
+    function renderReminderSettingsUI() {
+      const rem = state.meta.reminder;
+      const perm = getNotificationPermissionState();
+      const toggle = document.getElementById('reminderEnabledToggle');
+      const timeInput = document.getElementById('reminderTimeInput');
+      const statusText = document.getElementById('reminderStatusText');
+      const badge = document.getElementById('notifPermBadge');
+      const lastSent = document.getElementById('reminderLastSentText');
+      const reqBtn = document.getElementById('requestNotifPermBtn');
+
+      if (toggle) toggle.checked = Boolean(rem.enabled);
+      if (timeInput) timeInput.value = rem.time || '18:30';
+      if (statusText) statusText.textContent = rem.enabled ? `Estado: ativo às ${rem.time || '18:30'}` : 'Estado: inativo';
+
+      if (badge) {
+        badge.textContent = perm;
+        const styles = {
+          granted: 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold',
+          denied: 'px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-semibold',
+          default: 'px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold',
+          unsupported: 'px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 font-semibold'
+        };
+        badge.className = styles[perm] || styles.default;
+      }
+      if (reqBtn) reqBtn.disabled = perm === 'unsupported' || perm === 'denied';
+      if (lastSent) lastSent.textContent = rem.lastNotifiedDate ? `Último envio: ${rem.lastNotifiedDate}` : 'Último envio: nunca';
+    }
+
+    function renderDailyReminderBanner() {
+      const banner = document.getElementById('dailyReminderBanner');
+      if (!banner) return;
+      const today = getTodayIso();
+      const rem = state.meta.reminder;
+      const hasToday = state.entries.some(e => e.date === today);
+      const drafts = state.telegramDrafts.length;
+
+      if (rem.dismissedDate === today || (hasToday && drafts === 0)) {
+        banner.classList.add('hidden');
+        return;
+      }
+      document.getElementById('dailyReminderTitle').textContent = !hasToday
+        ? `Ainda não registaste o dia de hoje (${today}).`
+        : `Tens ${drafts} rascunho(s) do Telegram por confirmar.`;
+      document.getElementById('dailyReminderSubtitle').textContent = `Lembrete diário às ${rem.time || '18:30'} • Wizard de 4 passos.`;
+      banner.classList.remove('hidden');
+    }
+
+    function sendNativeNotification(title, body, tag) {
+      if (getNotificationPermissionState() !== 'granted') return false;
+      try {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready.then((reg) => {
+            reg.showNotification(title, { body, tag, icon: './icon-192.png' });
+          }).catch(() => {});
+          return true;
+        }
+        const n = new Notification(title, { body, tag, icon: './icon-192.png' });
+        n.onclick = () => { window.focus(); setActiveTab('wizard'); setWizardStep(1); n.close(); };
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function requestNotificationPermission() {
+      const perm = getNotificationPermissionState();
+      if (perm === 'unsupported' || perm === 'denied') {
+        showToast('Notificações indisponíveis ou bloqueadas neste navegador.', 'warn');
+        renderReminderSettingsUI();
+        return;
+      }
+      try {
+        const res = await Notification.requestPermission();
+        renderReminderSettingsUI();
+        showToast(res === 'granted' ? 'Notificações ativadas.' : 'Permissão não concedida.', res === 'granted' ? 'success' : 'warn');
+      } catch {
+        showToast('Erro ao pedir permissão.', 'error');
+      }
+    }
+
+    function checkScheduledReminder(forceTest = false) {
+      const rem = state.meta.reminder;
+      const today = getTodayIso();
+      if (forceTest) {
+        const ok = sendNativeNotification('Diário Imhotep — Teste', `Lembrete configurado para as ${rem.time || '18:30'}.`, 'imhotep-test');
+        showToast(ok ? 'Notificação de teste enviada.' : `Teste: lembrete às ${rem.time || '18:30'} (banner ativo).`, ok ? 'success' : 'info');
+        return;
+      }
+      if (!rem.enabled) return;
+      if (state.entries.some(e => e.date === today)) return;
+      if (rem.lastNotifiedDate === today) return;
+
+      const now = new Date();
+      const nowHm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      if (nowHm >= (rem.time || '18:30')) {
+        sendNativeNotification('Diário de Obras Imhotep', `Ainda não registaste o dia de hoje (${today}).`, `imhotep-daily-${today}`);
+        rem.lastNotifiedDate = today;
+        saveState(false);
+        renderReminderSettingsUI();
+      }
+    }
+
+    function setupReminderEvents() {
+      document.getElementById('bannerOpenWizardBtn')?.addEventListener('click', () => { setActiveTab('wizard'); setWizardStep(1); });
+      document.getElementById('bannerDismissBtn')?.addEventListener('click', () => {
+        state.meta.reminder.dismissedDate = getTodayIso();
+        saveState(false);
+        renderDailyReminderBanner();
+      });
+      document.getElementById('reminderEnabledToggle')?.addEventListener('change', (e) => {
+        state.meta.reminder.enabled = e.target.checked;
+        saveState(false);
+        renderReminderSettingsUI();
+      });
+      document.getElementById('reminderTimeInput')?.addEventListener('change', (e) => {
+        state.meta.reminder.time = e.target.value || '18:30';
+        state.meta.reminder.lastNotifiedDate = null;
+        saveState(false);
+        renderReminderSettingsUI();
+        renderDailyReminderBanner();
+      });
+      document.getElementById('requestNotifPermBtn')?.addEventListener('click', requestNotificationPermission);
+      document.getElementById('testNotifBtn')?.addEventListener('click', () => checkScheduledReminder(true));
+
+      window.addEventListener('focus', () => {
+        renderDailyReminderBanner();
+        renderReminderSettingsUI();
+        checkScheduledReminder(false);
+      });
+      setInterval(() => checkScheduledReminder(false), 60000);
+    }
+
+    function renderAll() {
+      updateHeaderBadges();
+      renderDailyReminderBanner();
+      renderReminderSettingsUI();
+      renderWizardObras();
+      renderWizardTeam();
+      renderRecentEntries();
+      renderObrasTab();
+      renderPendingTab();
+      renderDriveBackups();
+      if (activeTab === 'analytics') renderAnalytics();
+    }
+
+    // Arranque seguro
+    setupLockScreen();
+    setupTabs();
+    setupWizardEvents();
+    setupObrasEvents();
+    setupAnalyticsEvents();
+    setupPendingEvents();
+    setupVaultEvents();
+    setupReminderEvents();
+    renderAll();
+    checkScheduledReminder(false);
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(console.error);
+    }
+  </script>
+</body>
+</html>
